@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  role      String   @default("procurement_officer")
+  avatar    String?
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rfqsCreated  RFQ[]       @relation("RFQCreator")
+  quotations   Quotation[] @relation("QuotationSubmitter")
+  approvals    Approval[]  @relation("ApprovalApprover")
+  activities   ActivityLog[] @relation("ActivityUser")
+}
+
+model Vendor {
+  id            String   @id @default(cuid())
+  name          String
+  email         String
+  phone         String
+  category      String
+  gstNumber     String?
+  address       String?
+  status        String   @default("active")
+  rating        Float    @default(0)
+  contactPerson String?
+  bankName      String?
+  bankAccount   String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  quotations     Quotation[]     @relation("VendorQuotations")
+  purchaseOrders  PurchaseOrder[] @relation("VendorPurchaseOrders")
+  invoices        Invoice[]       @relation("VendorInvoices")
+}
+
+model RFQ {
+  id              String   @id @default(cuid())
+  title           String
+  description     String?
+  items           String
+  deadline        DateTime
+  status          String   @default("draft")
+  priority        String   @default("medium")
+  assignedVendors String?
+  attachments     String?
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  creator        User        @relation("RFQCreator", fields: [createdBy], references: [id])
+  quotations     Quotation[] @relation("RFQQuotations")
+  approvals      Approval[]  @relation("RFQApprovals")
+  purchaseOrders PurchaseOrder[] @relation("RFQPurchaseOrders")
+}
+
+model Quotation {
+  id           String   @id @default(cuid())
+  rfqId        String
+  vendorId     String
+  items        String
+  totalPrice   Float
+  deliveryDays Int
+  notes        String?
+  status       String   @default("submitted")
+  validUntil   DateTime?
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  rfq            RFQ       @relation("RFQQuotations", fields: [rfqId], references: [id])
+  vendor         Vendor    @relation("VendorQuotations", fields: [vendorId], references: [id])
+  submitter      User      @relation("QuotationSubmitter", fields: [createdBy], references: [id])
+  approvals      Approval[] @relation("QuotationApprovals")
+  purchaseOrders PurchaseOrder[] @relation("QuotationPurchaseOrders")
+}
+
+model Approval {
+  id          String   @id @default(cuid())
+  rfqId       String
+  quotationId String?
+  approvedBy  String
+  status      String   @default("pending")
+  remarks     String?
+  level       Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  rfq       RFQ       @relation("RFQApprovals", fields: [rfqId], references: [id])
+  quotation Quotation? @relation("QuotationApprovals", fields: [quotationId], references: [id])
+  approver  User      @relation("ApprovalApprover", fields: [approvedBy], references: [id])
+}
+
+model PurchaseOrder {
+  id           String   @id @default(cuid())
+  poNumber     String   @unique
+  rfqId        String
+  quotationId  String
+  vendorId     String
+  items        String
+  subtotal     Float
+  taxRate      Float    @default(18)
+  taxAmount    Float
+  totalAmount  Float
+  status       String   @default("draft")
+  paymentTerms String?
+  deliveryDate DateTime?
+  createdBy    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  rfq       RFQ       @relation("RFQPurchaseOrders", fields: [rfqId], references: [id])
+  quotation Quotation @relation("QuotationPurchaseOrders", fields: [quotationId], references: [id])
+  vendor    Vendor    @relation("VendorPurchaseOrders", fields: [vendorId], references: [id])
+  invoice   Invoice?
+}
+
+model Invoice {
+  id              String   @id @default(cuid())
+  invoiceNumber   String   @unique
+  purchaseOrderId String   @unique
+  vendorId        String
+  items           String
+  subtotal        Float
+  taxRate         Float
+  taxAmount       Float
+  totalAmount     Float
+  status          String   @default("draft")
+  dueDate         DateTime?
+  paidDate        DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  vendor        Vendor        @relation("VendorInvoices", fields: [vendorId], references: [id])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  details    String?
+  entityType String?
+  entityId   String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation("ActivityUser", fields: [userId], references: [id])
+}
